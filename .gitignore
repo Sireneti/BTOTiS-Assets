@@ -1,0 +1,32 @@
+# Рабочая база данных и резервные копии
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+backups/
+
+# Результаты сборки PyInstaller
+build/
+dist/
+*.exe
+
+# Локальное Python-окружение и кэш
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Настройки редакторов
+.vscode/
+.idea/
+
+# Временные файлы Windows и Office
+Thumbs.db
+Desktop.ini
+~$*.docx
+~$*.xlsx
+
+# Журналы и временные файлы
+*.log
+*.tmp
+
