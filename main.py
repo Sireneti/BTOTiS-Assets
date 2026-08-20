@@ -12,6 +12,7 @@ import os
 import shutil
 import csv
 import sqlite3
+import traceback
 from datetime import datetime
 
 import customtkinter as ctk
@@ -266,10 +267,16 @@ class Database:
         
         need_seed = not os.path.exists(db_path)
         self.conn = sqlite3.connect(db_path)
-        self.conn.row_factory = sqlite3.Row
-        self._create_tables()
-        if need_seed:
-            self._seed_data()
+        try:
+            self.conn.row_factory = sqlite3.Row
+            self._create_tables()
+            if need_seed:
+                self._seed_data()
+        except Exception:
+            # При частичной ошибке инициализации закрываем уже открытое
+            # соединение и пробрасываем исходное исключение наверх.
+            self.conn.close()
+            raise
 
     def _create_tables(self):
         cur = self.conn.cursor()
@@ -1918,7 +1925,19 @@ class MainApp(ctk.CTk):
 #                               ТОЧКА ВХОДА                                    #
 # --------------------------------------------------------------------------- #
 def main():
-    app = MainApp()
+    try:
+        app = MainApp()
+    except Exception as exc:
+        traceback.print_exc()
+        messagebox.showerror(
+            "Ошибка запуска",
+            "Не удалось запустить программу или открыть базу данных.\n\n"
+            "Проверьте, что папка программы доступна для записи, "
+            "а файл btotis_assets.db не повреждён и не используется "
+            "другой программой.\n\n"
+            f"Подробности: {exc}",
+        )
+        return
     app.protocol("WM_DELETE_WINDOW", app.on_closing)
     app.mainloop()
 
