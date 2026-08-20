@@ -67,15 +67,15 @@ def backup_database(db_path, keep_days=30):
     
     # Создаём папку для бэкапов
     backup_dir = os.path.join(os.path.dirname(db_path), "backups")
-    os.makedirs(backup_dir, exist_ok=True)
-    
+
     # Имя файла с датой и временем
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"btotis_assets_{timestamp}.db"
     backup_path = os.path.join(backup_dir, filename)
-    
-    # Копируем файл
+
+    # Создаём папку и копируем файл в одном защищённом блоке
     try:
+        os.makedirs(backup_dir, exist_ok=True)
         shutil.copy2(db_path, backup_path)
         print(f"✅ Бэкап создан: {backup_path}")
     except Exception as e:
@@ -1179,6 +1179,16 @@ class MainApp(ctk.CTk):
             return
         equipment = self.db.get_equipment(eq_id)
         if messagebox.askyesno("Подтверждение", f"Удалить технику «{equipment['name']}» (инв. {equipment['inventory_number']})?\nБудет удалена и история её перемещений."):
+            try:
+                backup_path = backup_database(self.db.db_path)
+            except Exception:
+                backup_path = None
+            if backup_path is None:
+                messagebox.showerror(
+                    "Ошибка",
+                    "Не удалось создать резервную копию. Удаление отменено.",
+                )
+                return
             self.db.delete_equipment(eq_id)
             self._refresh_equipment_table()
             messagebox.showinfo("Успех", "Техника удалена.")
