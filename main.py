@@ -438,6 +438,36 @@ class Database:
         self.conn.commit()
         return cur.lastrowid
 
+    def record_manual_movement(self, equipment_id, old_cabinet, new_cabinet, reason):
+        """Атомарно записывает ручное перемещение и обновляет кабинет техники.
+
+        Возвращает False, если техника не найдена или запись не удалась,
+        иначе True. Любое исключение откатывает транзакцию и пробрасывается.
+        """
+        cur = self.conn.cursor()
+        cur.execute("SELECT id FROM equipment WHERE id=?", (equipment_id,))
+        if cur.fetchone() is None:
+            return False
+
+        now = datetime.now().strftime("%d.%m.%Y %H:%M")
+        try:
+            cur.execute("""
+                INSERT INTO movements (equipment_id, old_cabinet, new_cabinet, reason, movement_date)
+                VALUES (?, ?, ?, ?, ?)
+            """, (equipment_id, old_cabinet, new_cabinet, reason, now))
+            cur.execute(
+                "UPDATE equipment SET cabinet=?, updated_at=? WHERE id=?",
+                (new_cabinet, now, equipment_id),
+            )
+            if cur.rowcount != 1:
+                self.conn.rollback()
+                return False
+            self.conn.commit()
+            return True
+        except Exception:
+            self.conn.rollback()
+            raise
+
     def delete_movement(self, movement_id):
         """Удаляет только запись истории, не затрагивая карточку техники."""
         cur = self.conn.cursor()
@@ -769,11 +799,27 @@ class MovementDialog(ctk.CTkToplevel):
         old_cabinet = self.old_entry.get().strip()
         reason = self.reason_entry.get().strip() or "Ручное перемещение"
 
-        self.db.add_movement(eq["id"], old_cabinet, new_cabinet, reason)
-        cur = self.db.conn.cursor()
-        cur.execute("UPDATE equipment SET cabinet=?, updated_at=? WHERE id=?", 
-                    (new_cabinet, datetime.now().strftime("%d.%m.%Y %H:%M"), eq["id"]))
-        self.db.conn.commit()
+        if self.db._normalize_cabinet(old_cabinet) == self.db._normalize_cabinet(new_cabinet):
+            messagebox.showwarning("Внимание", "Новый кабинет совпадает со старым.", parent=self)
+            return
+
+        try:
+            ok = self.db.record_manual_movement(eq["id"], old_cabinet, new_cabinet, reason)
+        except Exception as e:
+            messagebox.showerror(
+                "Ошибка",
+                f"Не удалось сохранить перемещение.\n\n{e}",
+                parent=self,
+            )
+            return
+
+        if not ok:
+            messagebox.showwarning(
+                "Внимание",
+                "Техника удалена или недоступна. Перемещение не сохранено.",
+                parent=self,
+            )
+            return
 
         messagebox.showinfo("Успех", "Перемещение добавлено.", parent=self)
         self.on_save()
