@@ -11,7 +11,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=customtkinter_datas,
+    datas=customtkinter_datas + [('fonts', 'fonts')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

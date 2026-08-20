@@ -33,6 +33,8 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 
 # --------------------------------------------------------------------------- #
 #                            ГЛОБАЛЬНЫЕ КОНСТАНТЫ                              #
@@ -95,6 +97,54 @@ def backup_database(db_path, keep_days=30):
         print(f"⚠️ Ошибка удаления старых бэкапов: {e}")
     
     return backup_path
+
+
+# --------------------------------------------------------------------------- #
+#              РЕСУРСЫ И ШРИФТЫ ДЛЯ PDF-ЭКСПОРТА                              #
+# --------------------------------------------------------------------------- #
+
+def _resource_path(relative):
+    """Возвращает абсолютный путь к файлу ресурса (шрифт и т. п.).
+    В собранном EXE ресурсы распаковываются PyInstaller в sys._MEIPASS,
+    при обычном запуске — рядом с main.py."""
+    base = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base, relative)
+
+
+PDF_FONT_REGULAR = "LiberationSerif"
+PDF_FONT_BOLD = "LiberationSerif-Bold"
+_pdf_fonts_registered = False
+
+
+def _register_pdf_fonts():
+    """Регистрирует встроенные шрифты Liberation Serif для PDF-экспорта.
+    Идемпотентна: повторные вызовы не выполняют лишнюю работу."""
+    global _pdf_fonts_registered
+    if _pdf_fonts_registered:
+        return
+    regular_path = _resource_path(os.path.join("fonts", "LiberationSerif-Regular.ttf"))
+    bold_path = _resource_path(os.path.join("fonts", "LiberationSerif-Bold.ttf"))
+    pdfmetrics.registerFont(TTFont(PDF_FONT_REGULAR, regular_path))
+    pdfmetrics.registerFont(TTFont(PDF_FONT_BOLD, bold_path))
+    pdfmetrics.registerFontFamily(
+        PDF_FONT_REGULAR,
+        normal=PDF_FONT_REGULAR,
+        bold=PDF_FONT_BOLD,
+        italic=PDF_FONT_REGULAR,
+        boldItalic=PDF_FONT_BOLD,
+    )
+    _pdf_fonts_registered = True
+
+
+def _get_pdf_styles():
+    """Возвращает стандартные стили ReportLab с заменой шрифтов на
+    Liberation Serif, чтобы корректно отображалась кириллица."""
+    _register_pdf_fonts()
+    styles = getSampleStyleSheet()
+    styles["Heading1"].fontName = PDF_FONT_BOLD
+    styles["Heading2"].fontName = PDF_FONT_BOLD
+    return styles
+
 
 DEVICE_TYPES = [
     "Ноутбук", "Компьютер", "Монитор", "Принтер", "Сканер",
@@ -1742,8 +1792,10 @@ class MainApp(ctk.CTk):
         for r in rows:
             data.append([str(r["id"]), r["name"], r["type"], r["inventory_number"], r["cabinet"] or "", r["responsible_person"] or "", r["status"]])
 
+        _register_pdf_fonts()
+
         doc = SimpleDocTemplate(path, pagesize=landscape(A4))
-        styles = getSampleStyleSheet()
+        styles = _get_pdf_styles()
         title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
         title = Paragraph("БТОТиС - Материально-техническая база", title_style)
 
@@ -1751,7 +1803,8 @@ class MainApp(ctk.CTk):
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
             ('FONTSIZE', (0, 0), (-1, 0), 10),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
             ('FONTSIZE', (0, 1), (-1, -1), 9),
@@ -1775,8 +1828,10 @@ class MainApp(ctk.CTk):
         for m in rows:
             data.append([str(m["id"]), m["movement_date"], (m["eq_name"] or "")[:50], m["inv"] or "", m["old_cabinet"] or "", m["new_cabinet"] or ""])
 
+        _register_pdf_fonts()
+
         doc = SimpleDocTemplate(path, pagesize=landscape(A4))
-        styles = getSampleStyleSheet()
+        styles = _get_pdf_styles()
         title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
         title = Paragraph("История перемещений техники", title_style)
 
@@ -1784,7 +1839,8 @@ class MainApp(ctk.CTk):
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
             ('FONTSIZE', (0, 0), (-1, -1), 8),
             ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
@@ -1799,8 +1855,10 @@ class MainApp(ctk.CTk):
         if not path:
             return
 
+        _register_pdf_fonts()
+
         doc = SimpleDocTemplate(path, pagesize=A4)
-        styles = getSampleStyleSheet()
+        styles = _get_pdf_styles()
         title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
 
         elements = []
@@ -1816,6 +1874,8 @@ class MainApp(ctk.CTk):
         t1.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ]))
         elements.append(t1)
@@ -1830,6 +1890,8 @@ class MainApp(ctk.CTk):
         t2.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ]))
         elements.append(t2)
