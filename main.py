@@ -1091,6 +1091,10 @@ class MainApp(ctk.CTk):
             messagebox.showwarning("Внимание", "Выберите технику для редактирования.")
             return
         equipment = self.db.get_equipment(eq_id)
+        if not equipment:
+            messagebox.showerror("Ошибка", "Карточка выбранной техники не найдена.")
+            self._refresh_equipment_table()
+            return
         EquipmentDialog(self, self.db, on_save=self._refresh_equipment_table, equipment=equipment)
 
     def _show_qr_code(self):
@@ -1185,6 +1189,10 @@ class MainApp(ctk.CTk):
             messagebox.showwarning("Внимание", "Выберите технику для удаления.")
             return
         equipment = self.db.get_equipment(eq_id)
+        if not equipment:
+            messagebox.showerror("Ошибка", "Карточка выбранной техники не найдена.")
+            self._refresh_equipment_table()
+            return
         if messagebox.askyesno("Подтверждение", f"Удалить технику «{equipment['name']}» (инв. {equipment['inventory_number']})?\nБудет удалена и история её перемещений."):
             try:
                 backup_path = backup_database(self.db.db_path)
@@ -1464,6 +1472,9 @@ class MainApp(ctk.CTk):
             messagebox.showinfo("История", "Техника была удалена, история недоступна.")
             return
         equipment = self.db.get_equipment(eq_id)
+        if not equipment:
+            messagebox.showinfo("История", "Техника была удалена или недоступна, история перемещений отсутствует.")
+            return
         history = self.db.get_movements_for_equipment(eq_id)
 
         win = ctk.CTkToplevel(self)
