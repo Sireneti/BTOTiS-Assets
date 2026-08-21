@@ -487,10 +487,14 @@ class Database:
 
     def delete_movement(self, movement_id):
         """Удаляет только запись истории, не затрагивая карточку техники."""
-        cur = self.conn.cursor()
-        cur.execute("DELETE FROM movements WHERE id=?", (movement_id,))
-        self.conn.commit()
-        return cur.rowcount > 0
+        try:
+            cur = self.conn.cursor()
+            cur.execute("DELETE FROM movements WHERE id=?", (movement_id,))
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def get_all_movements(self):
         cur = self.conn.cursor()
@@ -1536,8 +1540,26 @@ class MainApp(ctk.CTk):
             return
 
         # Перед удалением создаём резервную копию действующей базы.
-        backup_database(self.db.db_path)
-        if self.db.delete_movement(movement_id):
+        try:
+            backup_path = backup_database(self.db.db_path)
+        except Exception:
+            backup_path = None
+        if backup_path is None:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось создать резервную копию. Удаление отменено.",
+            )
+            return
+        try:
+            deleted = self.db.delete_movement(movement_id)
+        except Exception as exc:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось удалить запись о перемещении.\n\n"
+                f"Подробности: {exc}",
+            )
+            return
+        if deleted:
             self._refresh_movements_table()
             messagebox.showinfo("Готово", "Запись о перемещении удалена. Техника сохранена.")
         else:
