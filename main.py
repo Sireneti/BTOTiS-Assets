@@ -268,6 +268,18 @@ class Database:
         need_seed = not os.path.exists(db_path)
         self.conn = sqlite3.connect(db_path)
         try:
+            # Включаем контроль внешних ключей сразу после открытия соединения,
+            # до любых DML-транзакций, и убеждаемся, что PRAGMA реально применился.
+            self.conn.execute("PRAGMA foreign_keys=ON")
+            foreign_keys_enabled = self.conn.execute(
+                "PRAGMA foreign_keys"
+            ).fetchone()[0]
+
+            if foreign_keys_enabled != 1:
+                raise RuntimeError(
+                    "Не удалось включить контроль внешних ключей SQLite."
+                )
+
             self.conn.row_factory = sqlite3.Row
             self._create_tables()
             if need_seed:
