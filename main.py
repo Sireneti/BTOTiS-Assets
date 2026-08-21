@@ -327,24 +327,34 @@ class Database:
         old = self.get_equipment(eq_id)
         now = datetime.now().strftime("%d.%m.%Y %H:%M")
         cur = self.conn.cursor()
-        cur.execute("""
-            UPDATE equipment SET
-                name=?, type=?, inventory_number=?, specifications=?,
-                purchase_date=?, cabinet=?, responsible_person=?, status=?,
-                notes=?, updated_at=?
-            WHERE id=?
-        """, (data["name"], data["type"], data["inventory_number"],
-              data["specifications"], data["purchase_date"], data["cabinet"],
-              data["responsible_person"], data["status"], data["notes"], now, eq_id))
-        self.conn.commit()
+        try:
+            cur.execute("""
+                UPDATE equipment SET
+                    name=?, type=?, inventory_number=?, specifications=?,
+                    purchase_date=?, cabinet=?, responsible_person=?, status=?,
+                    notes=?, updated_at=?
+                WHERE id=?
+            """, (data["name"], data["type"], data["inventory_number"],
+                  data["specifications"], data["purchase_date"], data["cabinet"],
+                  data["responsible_person"], data["status"], data["notes"], now, eq_id))
+            if cur.rowcount != 1:
+                self.conn.rollback()
+                raise ValueError("Карточка техники не найдена или была удалена.")
 
-        old_cabinet = old["cabinet"] if old else ""
-        new_cabinet = data["cabinet"]
-        # Перемещение создаётся только при редактировании уже существующей
-        # карточки и только если кабинет действительно изменился.
-        if old and self._normalize_cabinet(old_cabinet) != self._normalize_cabinet(new_cabinet):
-            self.add_movement(eq_id, old_cabinet, new_cabinet,
-                "Автоматически: изменение кабинета при редактировании")
+            old_cabinet = old["cabinet"] if old else ""
+            new_cabinet = data["cabinet"]
+            # Перемещение создаётся только при редактировании уже существующей
+            # карточки и только если кабинет действительно изменился.
+            if old and self._normalize_cabinet(old_cabinet) != self._normalize_cabinet(new_cabinet):
+                cur.execute("""
+                    INSERT INTO movements (equipment_id, old_cabinet, new_cabinet, reason, movement_date)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (eq_id, old_cabinet, new_cabinet,
+                      "Автоматически: изменение кабинета при редактировании", now))
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     @staticmethod
     def _normalize_cabinet(value):
@@ -718,7 +728,16 @@ class EquipmentDialog(ctk.CTkToplevel):
                 return
 
         if self.equipment:
-            self.db.update_equipment(self.equipment["id"], data)
+            try:
+                self.db.update_equipment(self.equipment["id"], data)
+            except Exception as exc:
+                messagebox.showerror(
+                    "Ошибка",
+                    "Не удалось сохранить изменения техники.\n\n"
+                    f"Подробности: {exc}",
+                    parent=self,
+                )
+                return
             messagebox.showinfo("Успех", "Данные техники обновлены.", parent=self)
         else:
             self.db.add_equipment(data)
