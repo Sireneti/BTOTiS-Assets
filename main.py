@@ -324,16 +324,20 @@ class Database:
     def add_equipment(self, data):
         now = datetime.now().strftime("%d.%m.%Y %H:%M")
         cur = self.conn.cursor()
-        cur.execute("""
-            INSERT INTO equipment
-                (name, type, inventory_number, specifications, purchase_date,
-                 cabinet, responsible_person, status, notes, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (data["name"], data["type"], data["inventory_number"],
-              data["specifications"], data["purchase_date"], data["cabinet"],
-              data["responsible_person"], data["status"], data["notes"], now, now))
-        self.conn.commit()
-        return cur.lastrowid
+        try:
+            cur.execute("""
+                INSERT INTO equipment
+                    (name, type, inventory_number, specifications, purchase_date,
+                     cabinet, responsible_person, status, notes, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (data["name"], data["type"], data["inventory_number"],
+                  data["specifications"], data["purchase_date"], data["cabinet"],
+                  data["responsible_person"], data["status"], data["notes"], now, now))
+            self.conn.commit()
+            return cur.lastrowid
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def update_equipment(self, eq_id, data):
         old = self.get_equipment(eq_id)
@@ -763,7 +767,16 @@ class EquipmentDialog(ctk.CTkToplevel):
                 return
             messagebox.showinfo("Успех", "Данные техники обновлены.", parent=self)
         else:
-            self.db.add_equipment(data)
+            try:
+                self.db.add_equipment(data)
+            except Exception as exc:
+                messagebox.showerror(
+                    "Ошибка",
+                    "Не удалось добавить технику.\n\n"
+                    f"Подробности: {exc}",
+                    parent=self,
+                )
+                return
             messagebox.showinfo("Успех", "Техника добавлена.", parent=self)
 
         self.on_save()
@@ -1465,8 +1478,29 @@ class MainApp(ctk.CTk):
         if not confirmed:
             return
 
-        backup_database(self.db.db_path)
-        if self.db.update_equipment_status(eq_id, "В эксплуатации"):
+        try:
+            backup_path = backup_database(self.db.db_path)
+        except Exception:
+            backup_path = None
+
+        if backup_path is None:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось создать резервную копию. Операция отменена.",
+            )
+            return
+
+        try:
+            result = self.db.update_equipment_status(eq_id, "В эксплуатации")
+        except Exception as exc:
+            messagebox.showerror(
+                "Ошибка",
+                "Не удалось вернуть технику в эксплуатацию.\n\n"
+                f"Подробности: {exc}",
+            )
+            return
+
+        if result:
             self._refresh_reserve_table()
             messagebox.showinfo("Готово", "Техника переведена в состояние «В эксплуатации».")
         else:
@@ -1760,9 +1794,9 @@ class MainApp(ctk.CTk):
         path = filedialog.asksaveasfilename(title="Сохранить технику в CSV", defaultextension=".csv", filetypes=[("CSV файлы", "*.csv")], initialfile="technika.csv")
         if not path:
             return
-        rows = self.db.get_all_equipment()
         headers = ["ID", "Наименование", "Тип", "Инвентарный номер", "Характеристики", "Дата приобретения", "Кабинет", "Ответственное лицо", "Состояние", "Примечания", "Создано", "Обновлено"]
         try:
+            rows = self.db.get_all_equipment()
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
                 writer = csv.writer(f, delimiter=";")
                 writer.writerow(headers)
@@ -1776,9 +1810,9 @@ class MainApp(ctk.CTk):
         path = filedialog.asksaveasfilename(title="Сохранить перемещения в CSV", defaultextension=".csv", filetypes=[("CSV файлы", "*.csv")], initialfile="peremescheniya.csv")
         if not path:
             return
-        rows = self.db.get_all_movements()
         headers = ["ID", "Дата", "Техника", "Инв. номер", "Старый кабинет", "Новый кабинет", "Причина"]
         try:
+            rows = self.db.get_all_movements()
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
                 writer = csv.writer(f, delimiter=";")
                 writer.writerow(headers)
