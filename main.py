@@ -1744,253 +1744,271 @@ class MainApp(ctk.CTk):
         if not path:
             return
 
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Техника"
+        try:
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Техника"
 
-        headers = ["ID", "Наименование", "Тип", "Инвентарный номер", "Характеристики", "Дата приобретения", "Кабинет", "Ответственное лицо", "Состояние", "Примечания"]
-        header_font = Font(bold=True, color="FFFFFF", size=11)
-        header_fill = PatternFill(start_color="1f6aa5", end_color="1f6aa5", fill_type="solid")
-        header_alignment = Alignment(horizontal="center", vertical="center")
+            headers = ["ID", "Наименование", "Тип", "Инвентарный номер", "Характеристики", "Дата приобретения", "Кабинет", "Ответственное лицо", "Состояние", "Примечания"]
+            header_font = Font(bold=True, color="FFFFFF", size=11)
+            header_fill = PatternFill(start_color="1f6aa5", end_color="1f6aa5", fill_type="solid")
+            header_alignment = Alignment(horizontal="center", vertical="center")
 
-        for col, header in enumerate(headers, 1):
-            cell = ws.cell(row=1, column=col, value=header)
-            cell.font = header_font
-            cell.fill = header_fill
-            cell.alignment = header_alignment
+            for col, header in enumerate(headers, 1):
+                cell = ws.cell(row=1, column=col, value=header)
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = header_alignment
 
-        rows = self.db.get_all_equipment()
-        for row_idx, r in enumerate(rows, 2):
-            ws.cell(row=row_idx, column=1, value=r["id"])
-            ws.cell(row=row_idx, column=2, value=r["name"])
-            ws.cell(row=row_idx, column=3, value=r["type"])
-            ws.cell(row=row_idx, column=4, value=r["inventory_number"])
-            ws.cell(row=row_idx, column=5, value=r["specifications"] or "")
-            ws.cell(row=row_idx, column=6, value=r["purchase_date"] or "")
-            ws.cell(row=row_idx, column=7, value=r["cabinet"] or "")
-            ws.cell(row=row_idx, column=8, value=r["responsible_person"] or "")
-            ws.cell(row=row_idx, column=9, value=r["status"])
-            ws.cell(row=row_idx, column=10, value=r["notes"] or "")
+            rows = self.db.get_all_equipment()
+            for row_idx, r in enumerate(rows, 2):
+                ws.cell(row=row_idx, column=1, value=r["id"])
+                ws.cell(row=row_idx, column=2, value=r["name"])
+                ws.cell(row=row_idx, column=3, value=r["type"])
+                ws.cell(row=row_idx, column=4, value=r["inventory_number"])
+                ws.cell(row=row_idx, column=5, value=r["specifications"] or "")
+                ws.cell(row=row_idx, column=6, value=r["purchase_date"] or "")
+                ws.cell(row=row_idx, column=7, value=r["cabinet"] or "")
+                ws.cell(row=row_idx, column=8, value=r["responsible_person"] or "")
+                ws.cell(row=row_idx, column=9, value=r["status"])
+                ws.cell(row=row_idx, column=10, value=r["notes"] or "")
 
-        for col in range(1, 11):
-            max_length = 0
-            for row in range(1, len(rows) + 2):
-                cell_value = ws.cell(row=row, column=col).value
-                if cell_value:
-                    max_length = max(max_length, len(str(cell_value)))
-            ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = min(max_length + 2, 50)
+            for col in range(1, 11):
+                max_length = 0
+                for row in range(1, len(rows) + 2):
+                    cell_value = ws.cell(row=row, column=col).value
+                    if cell_value:
+                        max_length = max(max_length, len(str(cell_value)))
+                ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = min(max_length + 2, 50)
 
-        wb.save(path)
-        messagebox.showinfo("Успех", f"Excel файл сохранён:\n{path}")
+            wb.save(path)
+            messagebox.showinfo("Успех", f"Excel файл сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def _export_movements_excel(self):
         path = filedialog.asksaveasfilename(title="Сохранить перемещения в Excel", defaultextension=".xlsx", filetypes=[("Excel файлы", "*.xlsx")], initialfile="peremescheniya.xlsx")
         if not path:
             return
 
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Перемещения"
+        try:
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Перемещения"
 
-        headers = ["ID", "Дата", "Техника", "Инв. номер", "Старый кабинет", "Новый кабинет", "Причина"]
-        header_font = Font(bold=True, color="FFFFFF", size=11)
-        header_fill = PatternFill(start_color="1f6aa5", end_color="1f6aa5", fill_type="solid")
+            headers = ["ID", "Дата", "Техника", "Инв. номер", "Старый кабинет", "Новый кабинет", "Причина"]
+            header_font = Font(bold=True, color="FFFFFF", size=11)
+            header_fill = PatternFill(start_color="1f6aa5", end_color="1f6aa5", fill_type="solid")
 
-        for col, header in enumerate(headers, 1):
-            cell = ws.cell(row=1, column=col, value=header)
-            cell.font = header_font
-            cell.fill = header_fill
+            for col, header in enumerate(headers, 1):
+                cell = ws.cell(row=1, column=col, value=header)
+                cell.font = header_font
+                cell.fill = header_fill
 
-        rows = self.db.get_all_movements()
-        for row_idx, m in enumerate(rows, 2):
-            ws.cell(row=row_idx, column=1, value=m["id"])
-            ws.cell(row=row_idx, column=2, value=m["movement_date"])
-            ws.cell(row=row_idx, column=3, value=m["eq_name"] or "")
-            ws.cell(row=row_idx, column=4, value=m["inv"] or "")
-            ws.cell(row=row_idx, column=5, value=m["old_cabinet"] or "")
-            ws.cell(row=row_idx, column=6, value=m["new_cabinet"] or "")
-            ws.cell(row=row_idx, column=7, value=m["reason"] or "")
+            rows = self.db.get_all_movements()
+            for row_idx, m in enumerate(rows, 2):
+                ws.cell(row=row_idx, column=1, value=m["id"])
+                ws.cell(row=row_idx, column=2, value=m["movement_date"])
+                ws.cell(row=row_idx, column=3, value=m["eq_name"] or "")
+                ws.cell(row=row_idx, column=4, value=m["inv"] or "")
+                ws.cell(row=row_idx, column=5, value=m["old_cabinet"] or "")
+                ws.cell(row=row_idx, column=6, value=m["new_cabinet"] or "")
+                ws.cell(row=row_idx, column=7, value=m["reason"] or "")
 
-        for col in range(1, 8):
-            max_length = 0
-            for row in range(1, len(rows) + 2):
-                cell_value = ws.cell(row=row, column=col).value
-                if cell_value:
-                    max_length = max(max_length, len(str(cell_value)))
-            ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = min(max_length + 2, 40)
+            for col in range(1, 8):
+                max_length = 0
+                for row in range(1, len(rows) + 2):
+                    cell_value = ws.cell(row=row, column=col).value
+                    if cell_value:
+                        max_length = max(max_length, len(str(cell_value)))
+                ws.column_dimensions[ws.cell(row=1, column=col).column_letter].width = min(max_length + 2, 40)
 
-        wb.save(path)
-        messagebox.showinfo("Успех", f"Excel файл сохранён:\n{path}")
+            wb.save(path)
+            messagebox.showinfo("Успех", f"Excel файл сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def _export_summary_excel(self):
         path = filedialog.asksaveasfilename(title="Сохранить сводный отчёт в Excel", defaultextension=".xlsx", filetypes=[("Excel файлы", "*.xlsx")], initialfile="svodnyj_otchet.xlsx")
         if not path:
             return
 
-        wb = openpyxl.Workbook()
+        try:
+            wb = openpyxl.Workbook()
 
-        ws1 = wb.active
-        ws1.title = "По типам устройств"
-        ws1.cell(row=1, column=1, value="Тип устройства")
-        ws1.cell(row=1, column=2, value="Количество")
-        header_font = Font(bold=True)
-        for col in [1, 2]:
-            ws1.cell(row=1, column=col).font = header_font
+            ws1 = wb.active
+            ws1.title = "По типам устройств"
+            ws1.cell(row=1, column=1, value="Тип устройства")
+            ws1.cell(row=1, column=2, value="Количество")
+            header_font = Font(bold=True)
+            for col in [1, 2]:
+                ws1.cell(row=1, column=col).font = header_font
 
-        type_data = self.db.count_by_type()
-        for idx, r in enumerate(type_data, 2):
-            ws1.cell(row=idx, column=1, value=r["type"])
-            ws1.cell(row=idx, column=2, value=r["cnt"])
-        ws1.column_dimensions["A"].width = 25
-        ws1.column_dimensions["B"].width = 15
+            type_data = self.db.count_by_type()
+            for idx, r in enumerate(type_data, 2):
+                ws1.cell(row=idx, column=1, value=r["type"])
+                ws1.cell(row=idx, column=2, value=r["cnt"])
+            ws1.column_dimensions["A"].width = 25
+            ws1.column_dimensions["B"].width = 15
 
-        ws2 = wb.create_sheet("По состояниям")
-        ws2.cell(row=1, column=1, value="Состояние")
-        ws2.cell(row=1, column=2, value="Количество")
-        for col in [1, 2]:
-            ws2.cell(row=1, column=col).font = header_font
+            ws2 = wb.create_sheet("По состояниям")
+            ws2.cell(row=1, column=1, value="Состояние")
+            ws2.cell(row=1, column=2, value="Количество")
+            for col in [1, 2]:
+                ws2.cell(row=1, column=col).font = header_font
 
-        status_data = self.db.count_by_status()
-        for idx, r in enumerate(status_data, 2):
-            ws2.cell(row=idx, column=1, value=r["status"])
-            ws2.cell(row=idx, column=2, value=r["cnt"])
-        ws2.column_dimensions["A"].width = 20
-        ws2.column_dimensions["B"].width = 15
+            status_data = self.db.count_by_status()
+            for idx, r in enumerate(status_data, 2):
+                ws2.cell(row=idx, column=1, value=r["status"])
+                ws2.cell(row=idx, column=2, value=r["cnt"])
+            ws2.column_dimensions["A"].width = 20
+            ws2.column_dimensions["B"].width = 15
 
-        ws3 = wb.create_sheet("По кабинетам")
-        ws3.cell(row=1, column=1, value="Кабинет")
-        ws3.cell(row=1, column=2, value="Количество")
-        for col in [1, 2]:
-            ws3.cell(row=1, column=col).font = header_font
+            ws3 = wb.create_sheet("По кабинетам")
+            ws3.cell(row=1, column=1, value="Кабинет")
+            ws3.cell(row=1, column=2, value="Количество")
+            for col in [1, 2]:
+                ws3.cell(row=1, column=col).font = header_font
 
-        cabinet_data = self.db.count_by_cabinet()
-        for idx, r in enumerate(cabinet_data, 2):
-            ws3.cell(row=idx, column=1, value=r["cabinet"] or "Не указан")
-            ws3.cell(row=idx, column=2, value=r["cnt"])
-        ws3.column_dimensions["A"].width = 20
-        ws3.column_dimensions["B"].width = 15
+            cabinet_data = self.db.count_by_cabinet()
+            for idx, r in enumerate(cabinet_data, 2):
+                ws3.cell(row=idx, column=1, value=r["cabinet"] or "Не указан")
+                ws3.cell(row=idx, column=2, value=r["cnt"])
+            ws3.column_dimensions["A"].width = 20
+            ws3.column_dimensions["B"].width = 15
 
-        wb.save(path)
-        messagebox.showinfo("Успех", f"Сводный отчёт Excel сохранён:\n{path}")
+            wb.save(path)
+            messagebox.showinfo("Успех", f"Сводный отчёт Excel сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def _export_equipment_pdf(self):
         path = filedialog.asksaveasfilename(title="Сохранить технику в PDF", defaultextension=".pdf", filetypes=[("PDF файлы", "*.pdf")], initialfile="technika.pdf")
         if not path:
             return
 
-        rows = self.db.get_all_equipment()
-        headers = ["ID", "Наименование", "Тип", "Инв. номер", "Кабинет", "Ответственный", "Состояние"]
+        try:
+            rows = self.db.get_all_equipment()
+            headers = ["ID", "Наименование", "Тип", "Инв. номер", "Кабинет", "Ответственный", "Состояние"]
 
-        data = [headers]
-        for r in rows:
-            data.append([str(r["id"]), r["name"], r["type"], r["inventory_number"], r["cabinet"] or "", r["responsible_person"] or "", r["status"]])
+            data = [headers]
+            for r in rows:
+                data.append([str(r["id"]), r["name"], r["type"], r["inventory_number"], r["cabinet"] or "", r["responsible_person"] or "", r["status"]])
 
-        _register_pdf_fonts()
+            _register_pdf_fonts()
 
-        doc = SimpleDocTemplate(path, pagesize=landscape(A4))
-        styles = _get_pdf_styles()
-        title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
-        title = Paragraph("БТОТиС - Материально-техническая база", title_style)
+            doc = SimpleDocTemplate(path, pagesize=landscape(A4))
+            styles = _get_pdf_styles()
+            title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
+            title = Paragraph("БТОТиС - Материально-техническая база", title_style)
 
-        table = Table(data, repeatRows=1)
-        table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
-            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
-            ('FONTSIZE', (0, 0), (-1, 0), 10),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-            ('FONTSIZE', (0, 1), (-1, -1), 9),
-            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ]))
+            table = Table(data, repeatRows=1)
+            table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+                ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
+                ('FONTSIZE', (0, 0), (-1, 0), 10),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+                ('FONTSIZE', (0, 1), (-1, -1), 9),
+                ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ]))
 
-        elements = [Spacer(1, 20), title, Spacer(1, 20), table]
-        doc.build(elements)
-        messagebox.showinfo("Успех", f"PDF файл сохранён:\n{path}")
+            elements = [Spacer(1, 20), title, Spacer(1, 20), table]
+            doc.build(elements)
+            messagebox.showinfo("Успех", f"PDF файл сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def _export_movements_pdf(self):
         path = filedialog.asksaveasfilename(title="Сохранить перемещения в PDF", defaultextension=".pdf", filetypes=[("PDF файлы", "*.pdf")], initialfile="peremescheniya.pdf")
         if not path:
             return
 
-        rows = self.db.get_all_movements()
-        headers = ["ID", "Дата", "Техника", "Инв. номер", "Старый кабинет", "Новый кабинет"]
+        try:
+            rows = self.db.get_all_movements()
+            headers = ["ID", "Дата", "Техника", "Инв. номер", "Старый кабинет", "Новый кабинет"]
 
-        data = [headers]
-        for m in rows:
-            data.append([str(m["id"]), m["movement_date"], (m["eq_name"] or "")[:50], m["inv"] or "", m["old_cabinet"] or "", m["new_cabinet"] or ""])
+            data = [headers]
+            for m in rows:
+                data.append([str(m["id"]), m["movement_date"], (m["eq_name"] or "")[:50], m["inv"] or "", m["old_cabinet"] or "", m["new_cabinet"] or ""])
 
-        _register_pdf_fonts()
+            _register_pdf_fonts()
 
-        doc = SimpleDocTemplate(path, pagesize=landscape(A4))
-        styles = _get_pdf_styles()
-        title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
-        title = Paragraph("История перемещений техники", title_style)
+            doc = SimpleDocTemplate(path, pagesize=landscape(A4))
+            styles = _get_pdf_styles()
+            title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
+            title = Paragraph("История перемещений техники", title_style)
 
-        table = Table(data, repeatRows=1)
-        table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
-            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
-        ]))
+            table = Table(data, repeatRows=1)
+            table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+                ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('ALIGN', (0, 0), (-1, 0), 'CENTER'),
+            ]))
 
-        elements = [Spacer(1, 20), title, Spacer(1, 20), table]
-        doc.build(elements)
-        messagebox.showinfo("Успех", f"PDF файл сохранён:\n{path}")
+            elements = [Spacer(1, 20), title, Spacer(1, 20), table]
+            doc.build(elements)
+            messagebox.showinfo("Успех", f"PDF файл сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def _export_summary_pdf(self):
         path = filedialog.asksaveasfilename(title="Сохранить сводный отчёт в PDF", defaultextension=".pdf", filetypes=[("PDF файлы", "*.pdf")], initialfile="svodnyj_otchet.pdf")
         if not path:
             return
 
-        _register_pdf_fonts()
+        try:
+            _register_pdf_fonts()
 
-        doc = SimpleDocTemplate(path, pagesize=A4)
-        styles = _get_pdf_styles()
-        title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
+            doc = SimpleDocTemplate(path, pagesize=A4)
+            styles = _get_pdf_styles()
+            title_style = ParagraphStyle(name="TitleStyle", parent=styles["Heading1"], fontSize=16, alignment=1)
 
-        elements = []
-        elements.append(Paragraph("БТОТиС - Материально-техническая база", title_style))
-        elements.append(Spacer(1, 20))
+            elements = []
+            elements.append(Paragraph("БТОТиС - Материально-техническая база", title_style))
+            elements.append(Spacer(1, 20))
 
-        elements.append(Paragraph("Распределение по типам устройств", styles["Heading2"]))
-        type_data = self.db.count_by_type()
-        type_table_data = [["Тип устройства", "Количество"]]
-        for r in type_data:
-            type_table_data.append([r["type"], str(r["cnt"])])
-        t1 = Table(type_table_data)
-        t1.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
-            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ]))
-        elements.append(t1)
-        elements.append(Spacer(1, 20))
+            elements.append(Paragraph("Распределение по типам устройств", styles["Heading2"]))
+            type_data = self.db.count_by_type()
+            type_table_data = [["Тип устройства", "Количество"]]
+            for r in type_data:
+                type_table_data.append([r["type"], str(r["cnt"])])
+            t1 = Table(type_table_data)
+            t1.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+                ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+            ]))
+            elements.append(t1)
+            elements.append(Spacer(1, 20))
 
-        elements.append(Paragraph("Распределение по состояниям", styles["Heading2"]))
-        status_data = self.db.count_by_status()
-        status_table_data = [["Состояние", "Количество"]]
-        for r in status_data:
-            status_table_data.append([r["status"], str(r["cnt"])])
-        t2 = Table(status_table_data)
-        t2.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
-            ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ]))
-        elements.append(t2)
+            elements.append(Paragraph("Распределение по состояниям", styles["Heading2"]))
+            status_data = self.db.count_by_status()
+            status_table_data = [["Состояние", "Количество"]]
+            for r in status_data:
+                status_table_data.append([r["status"], str(r["cnt"])])
+            t2 = Table(status_table_data)
+            t2.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1f6aa5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), PDF_FONT_BOLD),
+                ('FONTNAME', (0, 1), (-1, -1), PDF_FONT_REGULAR),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+            ]))
+            elements.append(t2)
 
-        doc.build(elements)
-        messagebox.showinfo("Успех", f"Сводный отчёт PDF сохранён:\n{path}")
+            doc.build(elements)
+            messagebox.showinfo("Успех", f"Сводный отчёт PDF сохранён:\n{path}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def on_closing(self):
         self.db.close()
