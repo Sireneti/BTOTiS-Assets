@@ -366,9 +366,16 @@ class Database:
 
     def delete_equipment(self, eq_id):
         cur = self.conn.cursor()
-        cur.execute("DELETE FROM movements WHERE equipment_id=?", (eq_id,))
-        cur.execute("DELETE FROM equipment WHERE id=?", (eq_id,))
-        self.conn.commit()
+        try:
+            cur.execute("DELETE FROM movements WHERE equipment_id=?", (eq_id,))
+            cur.execute("DELETE FROM equipment WHERE id=?", (eq_id,))
+            if cur.rowcount != 1:
+                self.conn.rollback()
+                raise ValueError("Техника не найдена или уже удалена.")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def get_equipment(self, eq_id):
         cur = self.conn.cursor()
@@ -1269,7 +1276,15 @@ class MainApp(ctk.CTk):
                     "Не удалось создать резервную копию. Удаление отменено.",
                 )
                 return
-            self.db.delete_equipment(eq_id)
+            try:
+                self.db.delete_equipment(eq_id)
+            except Exception as exc:
+                messagebox.showerror(
+                    "Ошибка",
+                    "Не удалось удалить технику.\n\n"
+                    f"Подробности: {exc}",
+                )
+                return
             self._refresh_equipment_table()
             messagebox.showinfo("Успех", "Техника удалена.")
 
