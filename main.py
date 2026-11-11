@@ -13,6 +13,8 @@ import shutil
 import csv
 import sqlite3
 import traceback
+import tempfile
+import webbrowser
 from datetime import datetime
 
 import customtkinter as ctk
@@ -44,7 +46,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 import sys
 
 APP_NAME = "БТОТиС Assets"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 APP_AUTHOR = "Хохлов Сергей Владимирович"
 APP_COPYRIGHT = "© 2026 Хохлов Сергей Владимирович. Все права защищены."
 
@@ -150,7 +152,7 @@ def _get_pdf_styles():
 DEVICE_TYPES = [
     "Ноутбук", "Компьютер", "Монитор", "Принтер", "Сканер",
     "МФУ", "Сервер", "Сетевое оборудование", "Телефон",
-    "Планшет", "Проектор", "Интерактивная панель", "ИБП", "Другое",
+    "Планшет", "Проектор", "Интерактивная панель", "Телевизор", "ИБП", "Другое",
 ]
 
 STATUSES = ["В эксплуатации", "В резерве", "На ремонте", "Списан"]
@@ -625,6 +627,202 @@ class Database:
         self.conn.close()
 
 
+class EquipmentDocuments:
+    """Хранилище вложений в отдельной БД, не меняющее базу учёта техники."""
+
+    MAX_FILE_SIZE = 25 * 1024 * 1024
+
+    def __init__(self, db_path):
+        self.db_path = db_path
+        if os.path.exists(db_path):
+            backup_database(db_path)
+        self.conn = sqlite3.connect(db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS equipment_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                equipment_id INTEGER NOT NULL,
+                inventory_number TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                file_data BLOB NOT NULL,
+                added_at TEXT NOT NULL
+            )
+        """)
+        self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_equipment_documents_equipment
+            ON equipment_documents(equipment_id)
+        """)
+        self.conn.commit()
+
+    def list_for_equipment(self, equipment_id):
+        return self.conn.execute(
+            """SELECT id, file_name, added_at FROM equipment_documents
+               WHERE equipment_id=? ORDER BY id""",
+            (equipment_id,),
+        ).fetchall()
+
+    def add(self, equipment_id, inventory_number, file_name, file_data):
+        if len(file_data) > self.MAX_FILE_SIZE:
+            raise ValueError("Размер одного файла не должен превышать 25 МБ.")
+        cur = self.conn.execute(
+            """INSERT INTO equipment_documents
+               (equipment_id, inventory_number, file_name, file_data, added_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (equipment_id, inventory_number, file_name, sqlite3.Binary(file_data),
+             datetime.now().strftime("%d.%m.%Y %H:%M")),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def get(self, document_id):
+        return self.conn.execute(
+            "SELECT id, file_name, file_data FROM equipment_documents WHERE id=?",
+            (document_id,),
+        ).fetchone()
+
+    def delete(self, document_id):
+        cur = self.conn.execute(
+            "DELETE FROM equipment_documents WHERE id=?", (document_id,)
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def delete_for_equipment(self, equipment_id):
+        self.conn.execute(
+            "DELETE FROM equipment_documents WHERE equipment_id=?", (equipment_id,)
+        )
+        self.conn.commit()
+
+    def close(self):
+        self.conn.close()
+
+
+class EquipmentDocumentsDialog(ctk.CTkToplevel):
+    """Просмотр, добавление, открытие и удаление файлов техники."""
+
+    ALLOWED_EXTENSIONS = {
+        ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx",
+        ".png", ".jpg", ".jpeg",
+    }
+    FILE_TYPES = [
+        ("Документы и изображения", "*.pdf *.doc *.docx *.odt *.rtf *.txt *.xls *.xlsx *.png *.jpg *.jpeg"),
+        ("Все файлы", "*.*"),
+    ]
+
+    def __init__(self, master, documents_db, equipment):
+        super().__init__(master)
+        self.documents_db = documents_db
+        self.equipment = equipment
+        self.title("Документы техники")
+        self.geometry("760x470")
+        self.minsize(620, 380)
+        self.transient(master)
+        self.grab_set()
+
+        ctk.CTkLabel(
+            self,
+            text=f"Документы: {equipment['name']}  •  инв. № {equipment['inventory_number']}",
+            font=("Arial", 16, "bold"), text_color="#13293d", wraplength=700,
+        ).pack(anchor="w", padx=18, pady=(18, 10))
+
+        table_frame = ctk.CTkFrame(self, fg_color="white", corner_radius=10)
+        table_frame.pack(fill="both", expand=True, padx=18, pady=4)
+        self.tree = ttk.Treeview(
+            table_frame, columns=("name", "added"), show="headings", selectmode="browse"
+        )
+        self.tree.heading("name", text="Файл")
+        self.tree.heading("added", text="Добавлен")
+        self.tree.column("name", width=500, anchor="w")
+        self.tree.column("added", width=150, anchor="center")
+        scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
+        scrollbar.pack(side="right", fill="y", padx=(0, 8), pady=8)
+        self.tree.bind("<Double-1>", lambda _event: self._open_selected())
+
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(fill="x", padx=18, pady=(8, 16))
+        ctk.CTkButton(buttons, text="➕ Добавить файл", command=self._add).pack(side="left", padx=4)
+        ctk.CTkButton(buttons, text="Открыть", command=self._open_selected).pack(side="left", padx=4)
+        ctk.CTkButton(
+            buttons, text="Удалить файл", fg_color=COLOR_DANGER,
+            hover_color="#a93226", command=self._delete_selected,
+        ).pack(side="left", padx=4)
+        ctk.CTkButton(buttons, text="Закрыть", fg_color="gray", command=self.destroy).pack(side="right", padx=4)
+        self._refresh()
+
+    def _refresh(self):
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for row in self.documents_db.list_for_equipment(self.equipment["id"]):
+            self.tree.insert("", "end", iid=str(row["id"]), values=(row["file_name"], row["added_at"]))
+
+    def _selected_id(self):
+        selected = self.tree.selection()
+        return int(selected[0]) if selected else None
+
+    def _add(self):
+        path = filedialog.askopenfilename(
+            parent=self, title="Выберите инструкцию или документ", filetypes=self.FILE_TYPES
+        )
+        if not path:
+            return
+        try:
+            extension = os.path.splitext(path)[1].lower()
+            if extension not in self.ALLOWED_EXTENSIONS:
+                raise ValueError("Поддерживаются PDF, Word, Excel, TXT и изображения JPG/PNG.")
+            size = os.path.getsize(path)
+            if size > self.documents_db.MAX_FILE_SIZE:
+                raise ValueError("Размер одного файла не должен превышать 25 МБ.")
+            with open(path, "rb") as source:
+                file_data = source.read(self.documents_db.MAX_FILE_SIZE + 1)
+            self.documents_db.add(
+                self.equipment["id"], self.equipment["inventory_number"],
+                os.path.basename(path), file_data,
+            )
+            self._refresh()
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось добавить документ:\n{exc}", parent=self)
+
+    def _open_selected(self):
+        document_id = self._selected_id()
+        if document_id is None:
+            messagebox.showwarning("Внимание", "Выберите документ для открытия.", parent=self)
+            return
+        try:
+            document = self.documents_db.get(document_id)
+            if not document:
+                raise FileNotFoundError("Документ не найден в хранилище.")
+            temp_dir = os.path.join(tempfile.gettempdir(), "BTOTiS_Assets_Documents")
+            os.makedirs(temp_dir, exist_ok=True)
+            extension = os.path.splitext(os.path.basename(document["file_name"]))[1]
+            path = os.path.join(temp_dir, f"document_{document_id}{extension}")
+            with open(path, "wb") as target:
+                target.write(document["file_data"])
+            if hasattr(os, "startfile"):
+                os.startfile(path)
+            else:
+                webbrowser.open("file://" + os.path.abspath(path))
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось открыть документ:\n{exc}", parent=self)
+
+    def _delete_selected(self):
+        document_id = self._selected_id()
+        if document_id is None:
+            messagebox.showwarning("Внимание", "Выберите документ для удаления.", parent=self)
+            return
+        row = self.documents_db.get(document_id)
+        if not row:
+            self._refresh()
+            return
+        if messagebox.askyesno(
+            "Подтверждение", f"Удалить документ «{row['file_name']}»?", parent=self
+        ):
+            self.documents_db.delete(document_id)
+            self._refresh()
+
+
 # --------------------------------------------------------------------------- #
 #                    ДИАЛОГ ДОБАВЛЕНИЯ / РЕДАКТИРОВАНИЯ ТЕХНИКИ                #
 # --------------------------------------------------------------------------- #
@@ -887,6 +1085,11 @@ class MainApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.db = Database()
+        # Вложения хранятся отдельно: база учёта техники и её схема не меняются.
+        documents_db_path = os.path.join(
+            os.path.dirname(os.path.abspath(self.db.db_path)), "btotis_documents.db"
+        )
+        self.documents_db = EquipmentDocuments(documents_db_path)
 
         self.title(f"{APP_NAME} {APP_VERSION} - Материально-техническая база")
         self.geometry("1200x700")
@@ -1139,6 +1342,18 @@ class MainApp(ctk.CTk):
         ctk.CTkButton(filter_frame, text="✏️ Редактировать", width=140, command=self._edit_equipment).grid(row=0, column=6, padx=4)
         ctk.CTkButton(filter_frame, text="🗑️ Удалить", width=110, fg_color=COLOR_DANGER, hover_color="#a93226", command=self._delete_equipment).grid(row=0, column=7, padx=(4, 12))
 
+        documents_frame = ctk.CTkFrame(container, fg_color="transparent")
+        documents_frame.grid(row=4, column=0, sticky="ew", padx=24, pady=(0, 6))
+        ctk.CTkButton(
+            documents_frame, text="📄 Инструкции и документы", width=210,
+            command=self._manage_equipment_documents,
+        ).pack(side="left")
+        ctk.CTkLabel(
+            documents_frame,
+            text="Файлы сохраняются отдельно от базы учёта техники.",
+            font=("Arial", 11), text_color="#607080",
+        ).pack(side="left", padx=12)
+
         table_frame = ctk.CTkFrame(container, fg_color="white", corner_radius=10)
         table_frame.grid(row=3, column=0, sticky="nsew", padx=24, pady=(4, 20))
         table_frame.grid_rowconfigure(0, weight=1)
@@ -1197,6 +1412,18 @@ class MainApp(ctk.CTk):
             self._refresh_equipment_table()
             return
         EquipmentDialog(self, self.db, on_save=self._refresh_equipment_table, equipment=equipment)
+
+    def _manage_equipment_documents(self):
+        eq_id = self._get_selected_equipment_id()
+        if eq_id is None:
+            messagebox.showwarning("Внимание", "Выберите технику, к которой нужно прикрепить документ.")
+            return
+        equipment = self.db.get_equipment(eq_id)
+        if not equipment:
+            messagebox.showerror("Ошибка", "Карточка выбранной техники не найдена.")
+            self._refresh_equipment_table()
+            return
+        EquipmentDocumentsDialog(self, self.documents_db, equipment)
 
     def _show_qr_code(self):
         eq_id = self._get_selected_equipment_id()
@@ -1294,19 +1521,22 @@ class MainApp(ctk.CTk):
             messagebox.showerror("Ошибка", "Карточка выбранной техники не найдена.")
             self._refresh_equipment_table()
             return
-        if messagebox.askyesno("Подтверждение", f"Удалить технику «{equipment['name']}» (инв. {equipment['inventory_number']})?\nБудет удалена и история её перемещений."):
+        if messagebox.askyesno("Подтверждение", f"Удалить технику «{equipment['name']}» (инв. {equipment['inventory_number']})?\nБудут удалены история перемещений и прикреплённые документы. Перед удалением создаются резервные копии."):
             try:
                 backup_path = backup_database(self.db.db_path)
+                documents_backup_path = backup_database(self.documents_db.db_path)
             except Exception:
                 backup_path = None
-            if backup_path is None:
+                documents_backup_path = None
+            if backup_path is None or documents_backup_path is None:
                 messagebox.showerror(
                     "Ошибка",
-                    "Не удалось создать резервную копию. Удаление отменено.",
+                    "Не удалось создать резервные копии базы или документов. Удаление отменено.",
                 )
                 return
             try:
                 self.db.delete_equipment(eq_id)
+                self.documents_db.delete_for_equipment(eq_id)
             except Exception as exc:
                 messagebox.showerror(
                     "Ошибка",
@@ -2094,6 +2324,7 @@ class MainApp(ctk.CTk):
             messagebox.showerror("Ошибка", f"Не удалось сохранить файл:\n{exc}")
 
     def on_closing(self):
+        self.documents_db.close()
         self.db.close()
         self.destroy()
 
